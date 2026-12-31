@@ -1,0 +1,30 @@
+name: Scientific checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest -v
+      - run: docker build -t experiment .
+      - name: Check Streamlit health
+        run: |
+          docker run -d --name demo -p 127.0.0.1:8501:8501 experiment
+          trap 'docker logs demo && docker rm -f demo' EXIT
+          curl -fsS --retry 10 --retry-delay 2 --retry-all-errors http://127.0.0.1:8501/_stcore/health
